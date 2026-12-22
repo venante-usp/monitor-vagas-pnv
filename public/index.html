@@ -48,21 +48,7 @@
         <input type="search" id="busca" placeholder="Código, nome ou docente" aria-label="Buscar por código, nome ou docente" autocomplete="off" spellcheck="false">
         <p id="contagem" role="status"></p>
       </div>
-      <table class="registro" id="registro" role="table" aria-label="Turmas e vagas por disciplina" hidden>
-        <thead role="rowgroup">
-          <tr role="row">
-            <th scope="col" role="columnheader" class="turma">Turma</th>
-            <th scope="col" role="columnheader" class="horario">Horário e período</th>
-            <th scope="col" role="columnheader" class="docentes">Docentes</th>
-            <th scope="col" role="columnheader">Tipo de vaga e curso</th>
-            <th scope="col" role="columnheader" class="vagas">Vagas</th>
-            <th scope="col" role="columnheader" class="inscritos">Inscr<span>itos</span></th>
-            <th scope="col" role="columnheader" class="pendentes">Pend<span>entes</span></th>
-            <th scope="col" role="columnheader" class="matriculados">Matric<span>ulados</span></th>
-            <th scope="col" role="columnheader" class="livres">Livres</th>
-          </tr>
-        </thead>
-      </table>
+      <div class="cartoes" id="cartoes" hidden></div>
       <p class="vazio" id="vazio">Carregando as turmas…</p>
     </section>
 
@@ -86,7 +72,7 @@
       </div>
       <p class="vazio" id="historicoVazio">Carregando o histórico…</p>
       <div id="historicoCorpo" hidden>
-        <figure>
+        <figure class="painel">
           <figcaption id="graficoTitulo"></figcaption>
           <div class="legenda">
             <div class="grupo" role="group" aria-label="Linhas do gráfico">
@@ -100,7 +86,7 @@
           </div>
           <div class="grafico" id="graficoArea"></div>
         </figure>
-        <section class="dia" aria-labelledby="diaTitulo">
+        <section class="painel dia" aria-labelledby="diaTitulo">
           <div class="dia-escolha">
             <h3 id="diaTitulo">Consulta por dia</h3>
             <input type="date" id="historyDay" aria-label="Data">

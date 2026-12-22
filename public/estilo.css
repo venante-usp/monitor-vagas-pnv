@@ -1,15 +1,17 @@
-/* Monitor de vagas PNV. As turmas formam uma tabela só, com as colunas de
-   números alinhadas de cima a baixo, para conferir com a planilha. */
+/* Monitor de vagas PNV. Cada disciplina é um cartão; dentro dele, cada turma
+   aparece uma vez, com a tabela de vagas nas colunas do Júpiter. */
 
 :root {
   --tinta: #1b2632;
   --tinta-fraca: #56616f;
-  --linha: #dfe4ea;
+  --linha: #e3e7ec;
   --linha-forte: #8793a3;
-  --faixa: #f1f4f8;
+  --borda: #cfd6df; /* contorno dos cartões e painéis */
+  --fundo: #f2f4f7;
   --marca: #17305c;
   --marca-fraca: #d3dcec;
   --acao: #1d4f9c;
+  --sobra: #157a4b;
   --poucas: #8a4b00;
   --lotada: #b3261e;
 
@@ -21,25 +23,27 @@
   --hachura: #c3cbd5;
 
   color-scheme: light;
-  scroll-padding-top: 48px; /* o foco do teclado não some atrás do cabeçalho da tabela */
   font: 14px/1.4 "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
   color: var(--tinta);
-  background: #fff;
+  background: var(--fundo);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body, h1, h2, h3, p, ul, figure { margin: 0; padding: 0; }
+body, h1, h2, h3, h4, p, ul, figure { margin: 0; padding: 0; }
 ul { list-style: none; }
 button, input, select { font: inherit; color: inherit; }
 a { color: var(--acao); text-underline-offset: 2px; }
-b, h1, h2, h3, strong { font-weight: 600; }
+b, h1, h2, h3, h4, strong { font-weight: 600; }
+abbr { text-decoration: none; }
+small { display: block; font-size: 13px; color: var(--tinta-fraca); }
 :focus-visible { outline: 2px solid var(--acao); outline-offset: 2px; }
 h2:focus { outline: none; } /* recebe o foco só ao trocar de aba */
 
 .largura { max-width: 1368px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
+.painel { border: 1px solid var(--borda); border-radius: 4px; background: #fff; }
 
 /* ---------- Topo ---------- */
 
@@ -57,7 +61,7 @@ h2:focus { outline: none; } /* recebe o foco só ao trocar de aba */
 /* ---------- Título, avisos e controles ---------- */
 
 main { padding-top: 24px; }
-.aviso { margin-bottom: 20px; padding: 10px 14px; border: 1px solid #e3c088; border-radius: 3px; background: #fdf6e8; }
+.aviso { margin-bottom: 20px; padding: 10px 14px; border: 1px solid #e3c088; border-radius: 4px; background: #fdf6e8; }
 
 .titulo { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; }
 .titulo > :first-child { flex: 1 1 420px; }
@@ -68,16 +72,16 @@ main { padding-top: 24px; }
 .semestre { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 20px; }
 
 .ferramentas { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 20px 0 16px; }
-.grupo { display: inline-flex; flex-wrap: wrap; gap: 1px; border: 1px solid var(--linha-forte); border-radius: 3px; background: var(--linha-forte); overflow: hidden; }
+.grupo { display: inline-flex; flex-wrap: wrap; gap: 1px; border: 1px solid var(--linha-forte); border-radius: 4px; background: var(--linha-forte); overflow: hidden; }
 .grupo:empty { display: none; }
 .grupo button { flex: 1 0 auto; min-height: 32px; padding: 0 12px; border: 0; background: #fff; white-space: nowrap; cursor: pointer; }
-.grupo button:hover { background: var(--faixa); }
+.grupo button:hover { background: var(--fundo); }
 .grupo button[aria-pressed="true"] { background: var(--marca); color: #fff; }
 .grupo button:focus-visible { outline-offset: -4px; }
 .grupo button[aria-pressed="true"]:focus-visible { outline-color: #fff; }
 .filtro span { margin-left: 3px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--tinta-fraca); }
 .filtro[aria-pressed="true"] span { color: var(--marca-fraca); }
-input, select { min-height: 34px; padding: 0 10px; border: 1px solid var(--linha-forte); border-radius: 3px; background: #fff; }
+input, select { min-height: 34px; padding: 0 10px; border: 1px solid var(--linha-forte); border-radius: 4px; background: #fff; }
 select { max-width: 100%; }
 #busca { width: 250px; }
 #contagem { margin-left: auto; color: var(--tinta-fraca); }
@@ -85,94 +89,56 @@ select { max-width: 100%; }
 .ligacao { padding: 0; border: 0; background: none; color: var(--acao); text-decoration: underline; cursor: pointer; }
 [aria-busy="true"] { opacity: .5; }
 
-/* ---------- Tabelas ---------- */
+/* ---------- Cartões ---------- */
+
+.cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; }
+/* subgrid: na mesma fileira, os cabeçalhos têm a mesma altura e as turmas
+   começam alinhadas, mesmo quando um nome ocupa mais linhas. O contorno fica no
+   cabeçalho e no corpo: assim o cartão termina onde o conteúdo dele termina. */
+.cartao { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; }
+.cartao > * { border: 1px solid var(--borda); background: #fff; }
+.cartao > header { display: grid; grid-template: auto 1fr / minmax(0, 1fr) auto; align-items: baseline; gap: 0 16px; padding: 10px 16px 12px; border-radius: 4px 4px 0 0; }
+.cartao > div { align-self: start; border-top: 0; border-radius: 0 0 4px 4px; }
+.cartao h3 { grid-row: span 2; font-size: 15px; font-weight: 400; overflow-wrap: anywhere; }
+.cartao h3 b { display: block; font-size: 17px; line-height: 26px; color: var(--marca); }
+.cartao .pessoas { color: var(--tinta-fraca); text-align: right; line-height: 26px; }
+.cartao .pessoas b { font-size: 18px; color: var(--tinta); }
+.cartao header a { text-align: right; }
+.retirada { grid-column: 1 / -1; margin-top: 4px; font-size: 13px; color: var(--poucas); }
+
+.turma { margin: 0 16px; padding: 12px 0; }
+.turma + .turma { border-top: 1px solid var(--borda); }
+.turma h4 { font-size: 14px; }
+.turma span { font-weight: 400; color: var(--tinta-fraca); }
+.periodo-turma, .vagas th span { white-space: nowrap; }
 
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
 th { font-weight: 400; text-align: left; }
-thead th { font-size: 13px; color: var(--tinta-fraca); vertical-align: bottom; }
-small { display: block; font-size: 13px; color: var(--tinta-fraca); }
+thead th { font-size: 12px; color: var(--tinta-fraca); vertical-align: bottom; }
 .zero { color: #697585; }
 
-.registro thead th { background: #fff; }
-.registro thead th:nth-child(n+5) { text-align: right; }
-.registro tbody td, .registro tbody th { padding: 3px 12px 3px 0; vertical-align: top; }
-.registro td span { display: block; }
-.registro td i { display: none; font-style: normal; } /* "Turma" só aparece quando a coluna some */
-.registro .ausente { color: var(--tinta-fraca); }
+/* larguras fixas: os números ficam na mesma coluna em todas as turmas */
+.vagas { margin-top: 8px; table-layout: fixed; font-size: 13px; }
+.vagas :is(th, td) { padding: 4px 0; vertical-align: top; }
+.vagas th:first-child { padding-right: 4px; }
+.vagas :is(td, thead th:not(:first-child)) { text-align: right; white-space: nowrap; }
+.vagas thead th:not(:first-child) { width: 36px; }
+.vagas thead th:nth-child(n+5) { width: 44px; }
+.vagas thead th { border-bottom: 1px solid var(--linha-forte); }
+.vagas .tipo ~ .tipo > * { border-top: 1px solid var(--linha); }
+.vagas .tipo > :is(th, td:last-child) { font-weight: 600; }
+.vagas .curso > * { padding-top: 0; color: var(--tinta-fraca); }
+.vagas .curso > th { padding-left: 10px; }
+.vagas .sem-curso > th { font-style: italic; }
+.vagas .disponiveis { color: var(--sobra); }
+.vagas .poucos { color: var(--poucas); }
+.vagas .lotadas { color: var(--lotada); }
 
-.registro .disciplina td { padding: 0; border-bottom: 1px solid var(--linha); background: var(--faixa); }
-.registro tbody + tbody .disciplina td { border-top: 1px solid var(--linha); }
-.disciplina div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 20px; padding: 7px 12px; }
-.disciplina h3 { flex: 1 1 0; font-size: 15px; font-weight: 400; }
-.disciplina h3 b { margin-right: 6px; }
-.disciplina .retirada { color: var(--poucas); }
-.disciplina .pessoas { font-weight: 600; }
-
-/* linhas de vaga: tipo em destaque, cursos recuados abaixo dele */
-.vaga > th, td.livres { font-weight: 600; }
-:is(.vaga, .curso) > td:not(.dado) { text-align: right; }
-.vaga:not(.primeira) > * { padding-top: 5px; border-top: 1px solid var(--linha); }
-.registro tr:has(+ .vaga) > :not(.dado) { padding-bottom: 5px; }
-.curso { font-size: 13px; color: var(--tinta-fraca); }
-.registro .curso > th { padding-left: 14px; }
-.sem-curso > th { font-style: italic; }
-td.livres.poucos { color: var(--poucas); }
-td.livres.lotadas { color: var(--lotada); }
-
-/* Tela larga: dados da turma à esquerda, vagas à direita */
-@media (min-width: 1060px) {
-  /* as faixas passam 12px de cada lado, e o texto fica alinhado ao título */
-  .registro { table-layout: fixed; width: calc(100% + 24px); margin: 0 -12px; }
-  .registro thead th { position: sticky; top: 0; z-index: 1; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--linha-forte); }
-  .registro .turma { width: 134px; padding-left: 12px; }
-  .registro .horario { width: 184px; }
-  .registro .docentes { width: 240px; }
-  .registro thead .vagas { width: 60px; }
-  .registro thead .inscritos { width: 78px; }
-  .registro thead .pendentes { width: 86px; }
-  .registro thead .matriculados { width: 98px; }
-  .registro thead .livres { width: 70px; }
-  .registro .primeira > * { padding-top: 8px; }
-  .registro :is(.ultima > *, .dado) { padding-bottom: 8px; border-bottom: 1px solid var(--linha); }
-  .registro .horario small { white-space: nowrap; }
-  /* Se os dados da turma forem mais altos que as vagas, a sobra vai toda para
-     a última linha: o espaço entre as vagas fica igual em todas as turmas. */
-  .registro tbody tr:not(.ultima) { height: 1px; }
-}
-@media (min-width: 1060px) and (max-width: 1259px) {
-  .registro .docentes { width: 194px; }
-  .registro thead :is(.vagas, .inscritos, .pendentes, .matriculados, .livres) { width: 57px; }
-}
-
-/* Tela estreita: dados da turma acima das vagas dela */
-@media (max-width: 1059px) {
-  .registro, .registro :is(thead, tbody) { display: block; }
-  .registro tr { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, 9%); }
-  .registro thead { position: sticky; top: 0; z-index: 1; margin: 0 -12px; padding: 0 12px; border-bottom: 1px solid var(--linha-forte); background: #fff; }
-  .registro thead th { padding: 8px 0; font-size: 12px; }
-  .registro thead :is(.turma, .horario, .docentes) { display: none; }
-  .registro td:is([colspan], .dado) { grid-column: 1 / -1; }
-  .registro tbody :is(td, th) { padding-right: 0; }
-  .registro tbody th { padding-right: 8px; }
-  .registro .disciplina td { margin: 0 -12px; }
-  .disciplina .retirada { order: 1; flex: 1 0 100%; }
-  .registro .dado { padding: 0; }
-  .registro .dado.turma { padding-top: 10px; }
-  .registro .dado.docentes { padding-bottom: 7px; }
-  .registro .dado ~ :not(.dado) { padding-top: 5px; border-top: 1px solid var(--linha); }
-  .registro .ultima > :not(.dado) { padding-bottom: 8px; border-bottom: 1px solid var(--linha); }
-  .registro td :is(i, span, small) { display: inline; font-size: inherit; }
-  .registro td.turma small::before, .registro td.horario :is(span + span, small)::before { content: " · "; }
-  .registro td.docentes span + span::before { content: ", "; }
-}
-@media (max-width: 899px), (min-width: 1060px) and (max-width: 1259px) {
-  .registro thead th span { display: none; }
-  .registro thead :is(.inscritos, .pendentes, .matriculados)::after { content: "."; }
-}
+/* ---------- Desativadas ---------- */
 
 .desativadas { margin-top: 20px; }
-.desativadas :is(th, td) { padding: 9px 16px 9px 0; border-bottom: 1px solid var(--linha); vertical-align: top; }
-.desativadas thead th { border-bottom-color: var(--linha-forte); }
+.desativadas :is(th, td) { padding: 10px 16px; vertical-align: top; }
+.desativadas tbody > tr > * { border-top: 1px solid var(--linha); }
 .desativadas thead th:first-child { width: 45%; }
 .desativadas a { margin-right: 6px; font-weight: 600; }
 
@@ -180,7 +146,8 @@ td.livres.lotadas { color: var(--lotada); }
 
 .disciplina-escolhida { display: flex; align-items: center; gap: 8px; max-width: 100%; }
 .disciplina-escolhida select { flex: 1 1 auto; min-width: 0; width: 380px; }
-#historicoCorpo { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 28px 40px; padding-top: 8px; }
+#historicoCorpo { display: grid; grid-template-columns: minmax(0, 1fr) 400px; align-items: start; gap: 16px; }
+#historicoCorpo .painel { padding: 16px; }
 figcaption { font-weight: 600; }
 .legenda, .legenda ul { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
 .legenda { margin: 12px 0 14px; }
@@ -192,8 +159,8 @@ i.inscritos { background: var(--inscritos); }
 i.pendentes { background: var(--pendentes); }
 i.matriculados { background: var(--matriculados); }
 i.pessoas { background: var(--pessoas); }
-i.sem-oferta { background: var(--sem-oferta); outline: 1px solid var(--linha); }
-i.sem-leitura { background: repeating-linear-gradient(135deg, var(--hachura) 0 1px, #fff 1px 4px); outline: 1px solid var(--linha); }
+i.sem-oferta { background: var(--sem-oferta); outline: 1px solid var(--borda); }
+i.sem-leitura { background: repeating-linear-gradient(135deg, var(--hachura) 0 1px, #fff 1px 4px); outline: 1px solid var(--borda); }
 
 .grafico { position: relative; cursor: crosshair; }
 .grafico svg { display: block; }
@@ -210,19 +177,19 @@ rect.sem-leitura { fill: url(#hachura); }
 #hachura line { stroke: var(--hachura); }
 .cursor { stroke: var(--tinta-fraca); }
 .dia-marcado { stroke: var(--marca); stroke-dasharray: 3 3; }
-.dica { position: absolute; top: 10px; padding: 8px 10px; border: 1px solid var(--linha-forte); border-radius: 3px; background: #fff; white-space: nowrap; pointer-events: none; }
+.dica { position: absolute; top: 10px; padding: 8px 10px; border: 1px solid var(--linha-forte); border-radius: 4px; background: #fff; white-space: nowrap; pointer-events: none; }
 .dica b { margin-left: auto; padding-left: 12px; }
 
 .dia-escolha { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
 .dia h3 { font-size: 15px; }
 .dia :is(th, td) { padding: 6px 0 6px 12px; border-bottom: 1px solid var(--linha); text-align: right; }
 .dia :is(th, td):first-child { padding-left: 0; text-align: left; }
-.dia thead :is(th, td) { border-bottom-color: var(--linha-forte); }
+.dia thead :is(th, td) { font-size: 13px; border-bottom-color: var(--linha-forte); }
 .dia tbody td:nth-child(2) { font-weight: 600; }
 .dia p { margin-top: 12px; }
 .nota { font-size: 13px; color: var(--tinta-fraca); }
 
-footer { padding-top: 32px; padding-bottom: 32px; font-size: 13px; color: var(--tinta-fraca); }
+footer { padding-top: 24px; padding-bottom: 32px; font-size: 13px; color: var(--tinta-fraca); }
 
 /* ---------- Telas menores ---------- */
 
@@ -238,15 +205,11 @@ footer { padding-top: 32px; padding-bottom: 32px; font-size: 13px; color: var(--
   .topo p { padding: 8px 0 12px; }
   .topo a { min-height: 44px; }
 
-  .registro tr { grid-template-columns: minmax(0, 1fr) repeat(3, minmax(42px, 9%)) repeat(2, minmax(46px, 9%)); }
-  .registro thead { margin: 0 -16px; padding: 0 16px; }
-  .registro .disciplina td { margin: 0 -16px; }
-  .registro .disciplina div { padding: 7px 16px; }
-
   .desativadas, .desativadas :is(tbody, tr, th, td) { display: block; }
   .desativadas thead { display: none; }
-  .desativadas tr { padding: 10px 0; border-bottom: 1px solid var(--linha); }
-  .desativadas :is(th, td) { padding: 2px 0; border: 0; }
+  .desativadas tr { padding: 10px 16px; }
+  .desativadas tr + tr { border-top: 1px solid var(--linha); }
+  .desativadas tbody > tr > * { padding: 2px 0; border: 0; }
   .desativadas td::before { content: attr(data-rotulo) ": "; color: var(--tinta-fraca); }
 }
 
@@ -255,14 +218,19 @@ footer { padding-top: 32px; padding-bottom: 32px; font-size: 13px; color: var(--
   .grupo button { padding: 0 8px; }
   .grupo .filtro { flex-basis: 40%; }
   .grupo .serie { flex-basis: 30%; }
-  .disciplina h3, .disciplina-escolhida { flex: 1 1 100%; }
+  .disciplina-escolhida { flex: 1 1 100%; }
   #busca { flex: 1 1 180px; }
+  .cartao header, #historicoCorpo .painel { padding-left: 12px; padding-right: 12px; }
+  .turma { margin: 0 12px; }
 }
 
 @media (max-width: 379px) {
-  .registro tr { grid-template-columns: minmax(0, 1fr) repeat(3, 34px) 38px 46px; }
-  .registro thead th { font-size: 11px; }
-  td.livres.lotadas { font-size: 13px; }
+  .largura { padding-left: 12px; padding-right: 12px; }
+  .vagas { font-size: 12px; }
+  .vagas thead th { font-size: 11px; }
+  .vagas thead th:not(:first-child) { width: 33px; }
+  .vagas thead th:nth-child(5) { width: 40px; }
+  .vagas thead th:last-child { width: 43px; }
   .dia :is(th, td) { padding-left: 6px; font-size: 13px; }
 }
 
