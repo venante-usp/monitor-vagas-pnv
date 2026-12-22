@@ -94,8 +94,10 @@ select { max-width: 100%; }
 .cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; }
 /* subgrid: na mesma fileira, os cabeçalhos têm a mesma altura e as turmas
    começam alinhadas, mesmo quando um nome ocupa mais linhas. O contorno fica no
-   cabeçalho e no corpo: assim o cartão termina onde o conteúdo dele termina. */
-.cartao { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; }
+   cabeçalho e no corpo: assim o cartão termina onde o conteúdo dele termina.
+   align-content é para navegador sem subgrid (Chrome 109, o último do Windows 7):
+   sem ele, o cabeçalho dos cartões curtos estica até o fim da fileira. */
+.cartao { display: grid; grid-row: span 2; grid-template-rows: subgrid; align-content: start; row-gap: 0; }
 .cartao > * { border: 1px solid var(--borda); background: #fff; }
 .cartao > header { display: grid; grid-template: auto 1fr / minmax(0, 1fr) auto; align-items: baseline; gap: 0 16px; padding: 10px 16px 12px; border-radius: 4px 4px 0 0; }
 .cartao > div { align-self: start; border-top: 0; border-radius: 0 0 4px 4px; }
