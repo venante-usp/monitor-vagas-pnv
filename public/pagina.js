@@ -217,22 +217,22 @@ function htmlDisciplina(disciplina, semestre) {
   const retirada = disciplina.noJupiter === false && semestre?.situacao === 'parcial'
     ? `<p class="retirada">Fora do Júpiter${disciplina.retiradaDoJupiterEm ? ` desde ${dataBr(diaEmBrasilia(disciplina.retiradaDoJupiterEm))}` : ''}: última leitura confirmada</p>`
     : '';
+  const nome = nomeSemCodigo(disciplina.nome, disciplina.codigo);
   return `<header>
-    <h3><b>${escapar(disciplina.codigo)}</b> ${escapar(nomeSemCodigo(disciplina.nome, disciplina.codigo))}</h3>
+    <h3><b>${escapar(disciplina.codigo)}</b>${nome && ` · ${escapar(nome)}`}</h3>
     <p class="pessoas"><b>${numero(pessoas)}</b> ${pessoas === 1 ? 'pessoa' : 'pessoas'}</p>
     <a href="#historico/${encodeURIComponent(disciplina.codigo)}" aria-label="Histórico de ${escapar(disciplina.codigo)}">Histórico</a>${retirada}
-  </header><div>${agruparTurmas(disciplina.turmas).map(htmlTurma).join('')}</div>`;
+  </header>${agruparTurmas(disciplina.turmas).map(htmlTurma).join('')}`;
 }
 
 function htmlTurma(turma) {
   // "Prática Vinculada" + teórica 2026250 = "Prática Vinculada à teórica 2026250"
   const teorica = turma.turmaTeoricaVinculada ? `${/vinculada$/i.test(turma.tipoTurma) ? '' : ' vinculada'} à teórica ${turma.turmaTeoricaVinculada}` : '';
-  const tipo = `${turma.tipoTurma}${teorica}`.trim();
-  const periodo = turma.inicio || turma.fim ? ` · <span class="periodo-turma">${dataBr(turma.inicio)} a ${dataBr(turma.fim)}</span>` : '';
+  const partes = [`Turma ${turma.codigo}`, `${turma.tipoTurma}${teorica}`.trim(), turma.inicio || turma.fim ? `${dataBr(turma.inicio)} a ${dataBr(turma.fim)}` : ''];
   return `<section class="turma">
-    <h4>Turma ${escapar(turma.codigo)}${tipo && ` <span>· ${escapar(tipo)}</span>`}</h4>
-    <p>${escapar(formatarEncontros(turma.horario))}${periodo}</p>
-    <p><span>Prof.:</span> ${turma.professores.length ? escapar(turma.professores.join(', ')) : '<span>não informado no Júpiter</span>'}</p>
+    <h4>${escapar(partes.filter(Boolean).join(' · '))}</h4>
+    <p>${escapar(formatarEncontros(turma.horario))}</p>
+    <p class="professores">Prof.: ${escapar(turma.professores.join(', ') || 'não informado no Júpiter')}</p>
     <table class="vagas">
       <thead><tr><th scope="col">Tipo de vaga e curso</th><th scope="col">Vagas</th><th scope="col"><abbr title="Inscritos">Inscr.</abbr></th><th scope="col"><abbr title="Pendentes">Pend.</abbr></th><th scope="col"><abbr title="Matriculados">Matric.</abbr></th><th scope="col">Livres</th></tr></thead>
       <tbody>${turma.vagas.map(htmlVaga).join('')}</tbody>
