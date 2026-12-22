@@ -94,7 +94,7 @@ function agendarCarga() {
 function desenharMonitor() {
   desenharSituacao();
   desenharSemestre();
-  desenharRegistro();
+  desenharCartoes();
   desenharDesativadas();
 }
 
@@ -163,101 +163,98 @@ function escolherSemestre(id) {
   else endereco.searchParams.delete('semestre');
   history.replaceState(null, '', endereco);
   desenharSemestre();
-  desenharRegistro();
+  desenharCartoes();
   carregarMonitor();
 }
 
-/* ---------- Registro das turmas ---------- */
+/* ---------- Cartões das disciplinas ---------- */
 
-const corpos = new Map(); // código da disciplina -> <tbody>
+const cartoes = new Map(); // código da disciplina -> <article>
 
-function desenharRegistro() {
+function desenharCartoes() {
   const { disciplinas = [], semestre } = estado.dados || {};
-  const tabela = elemento('registro');
+  const grade = elemento('cartoes');
   const ordenadas = [...disciplinas].sort((a, b) => compararCodigos(a.codigo, b.codigo));
 
   for (const botao of document.querySelectorAll('.filtro')) {
     botao.lastElementChild.textContent = ordenadas.length ? numero(ordenadas.filter((disciplina) => disciplinaPassa(disciplina, botao.dataset.filtro)).length) : '';
   }
 
-  // Um <tbody> por disciplina: a que não mudou continua intacta na tela.
-  const linhas = ordenadas.map((disciplina) => {
-    if (!corpos.has(disciplina.codigo)) {
-      const novo = document.createElement('tbody');
-      novo.setAttribute('role', 'rowgroup');
-      corpos.set(disciplina.codigo, novo);
+  // Um elemento por disciplina: o cartão que não mudou continua intacto na tela.
+  const lista = ordenadas.map((disciplina) => {
+    if (!cartoes.has(disciplina.codigo)) {
+      const novo = document.createElement('article');
+      novo.className = 'cartao';
+      cartoes.set(disciplina.codigo, novo);
     }
-    const corpo = corpos.get(disciplina.codigo);
-    desenhar(corpo, htmlDisciplina(disciplina, semestre));
-    corpo.hidden = !disciplinaPassa(disciplina, estado.filtro) || !disciplinaCombina(disciplina, estado.busca);
-    return corpo;
+    const cartao = cartoes.get(disciplina.codigo);
+    desenhar(cartao, htmlDisciplina(disciplina, semestre));
+    cartao.hidden = !disciplinaPassa(disciplina, estado.filtro) || !disciplinaCombina(disciplina, estado.busca);
+    return cartao;
   });
-  if (linhas.length !== tabela.tBodies.length || linhas.some((corpo, indice) => corpo !== tabela.tBodies[indice])) {
-    tabela.replaceChildren(tabela.tHead, ...linhas);
+  if (lista.length !== grade.children.length || lista.some((cartao, indice) => cartao !== grade.children[indice])) {
+    grade.replaceChildren(...lista);
   }
 
-  const visiveis = linhas.filter((corpo) => !corpo.hidden).length;
+  const visiveis = lista.filter((cartao) => !cartao.hidden).length;
   const semDados = estado.falhou && (!estado.dados || estado.trocandoSemestre);
-  tabela.hidden = !visiveis || semDados;
-  tabela.setAttribute('aria-busy', String(estado.trocandoSemestre));
+  grade.hidden = !visiveis || semDados;
+  grade.setAttribute('aria-busy', String(estado.trocandoSemestre));
 
-  elemento('contagem').textContent = !linhas.length || semDados ? '' : visiveis === linhas.length ? contar(visiveis, 'disciplina', 'disciplinas') : `${numero(visiveis)} de ${contar(linhas.length, 'disciplina', 'disciplinas')}`;
+  elemento('contagem').textContent = !lista.length || semDados ? '' : visiveis === lista.length ? contar(visiveis, 'disciplina', 'disciplinas') : `${numero(visiveis)} de ${contar(lista.length, 'disciplina', 'disciplinas')}`;
 
   let vazio = '';
   if (semDados) vazio = 'Não foi possível carregar os dados. A página tenta de novo em 1 minuto.';
   else if (!estado.dados) vazio = 'Carregando as turmas…';
-  else if (!linhas.length) vazio = semestre?.situacao === 'aguardando' ? `As turmas do ${semestre.rotulo} ainda não foram cadastradas no Júpiter. Esta lista se preenche sozinha quando a primeira for publicada.` : 'Nenhuma turma registrada.';
+  else if (!lista.length) vazio = semestre?.situacao === 'aguardando' ? `As turmas do ${semestre.rotulo} ainda não foram cadastradas no Júpiter. Esta lista se preenche sozinha quando a primeira for publicada.` : 'Nenhuma turma registrada.';
   else if (!visiveis) vazio = 'Nenhuma disciplina corresponde ao filtro e à busca.';
   elemento('vazio').textContent = vazio;
   elemento('vazio').hidden = !vazio;
 }
 
 function htmlDisciplina(disciplina, semestre) {
-  const nome = nomeSemCodigo(disciplina.nome, disciplina.codigo);
+  const pessoas = pessoasDaDisciplina(disciplina);
   const retirada = disciplina.noJupiter === false && semestre?.situacao === 'parcial'
-    ? `<span class="retirada">Fora do Júpiter${disciplina.retiradaDoJupiterEm ? ` desde ${dataBr(diaEmBrasilia(disciplina.retiradaDoJupiterEm))}` : ''}: última leitura confirmada</span>`
+    ? `<p class="retirada">Fora do Júpiter${disciplina.retiradaDoJupiterEm ? ` desde ${dataBr(diaEmBrasilia(disciplina.retiradaDoJupiterEm))}` : ''}: última leitura confirmada</p>`
     : '';
-  return `<tr class="disciplina" role="row"><td colspan="9" role="cell"><div>
-    <h3><b>${escapar(disciplina.codigo)}</b> ${escapar(nome)}</h3>${retirada}
-    <span class="pessoas">${contar(pessoasDaDisciplina(disciplina), 'pessoa', 'pessoas')}</span>
-    <a href="#historico/${encodeURIComponent(disciplina.codigo)}" aria-label="Histórico de ${escapar(disciplina.codigo)}">Histórico</a>
-  </div></td></tr>${agruparTurmas(disciplina.turmas).map(htmlTurma).join('')}`;
+  return `<header>
+    <h3><b>${escapar(disciplina.codigo)}</b> ${escapar(nomeSemCodigo(disciplina.nome, disciplina.codigo))}</h3>
+    <p class="pessoas"><b>${numero(pessoas)}</b> ${pessoas === 1 ? 'pessoa' : 'pessoas'}</p>
+    <a href="#historico/${encodeURIComponent(disciplina.codigo)}" aria-label="Histórico de ${escapar(disciplina.codigo)}">Histórico</a>${retirada}
+  </header><div>${agruparTurmas(disciplina.turmas).map(htmlTurma).join('')}</div>`;
 }
 
-// A primeira linha de cada turma traz os dados dela, que valem para todas as
-// linhas de vaga (rowspan). No celular o CSS põe esses dados acima das vagas.
 function htmlTurma(turma) {
-  const linhas = turma.vagas.flatMap(linhasDaVaga);
-  const periodo = turma.inicio || turma.fim ? `<small>${dataBr(turma.inicio)} a ${dataBr(turma.fim)}</small>` : '';
   // "Prática Vinculada" + teórica 2026250 = "Prática Vinculada à teórica 2026250"
   const teorica = turma.turmaTeoricaVinculada ? `${/vinculada$/i.test(turma.tipoTurma) ? '' : ' vinculada'} à teórica ${turma.turmaTeoricaVinculada}` : '';
   const tipo = `${turma.tipoTurma}${teorica}`.trim();
-  const celula = (classe, conteudo) => `<td class="dado ${classe}" role="cell" rowspan="${linhas.length}">${conteudo}</td>`;
-  const dados = celula('turma', `<b><i>Turma </i>${escapar(turma.codigo)}</b>${tipo && `<small>${escapar(tipo)}</small>`}`)
-    + celula('horario', `${formatarEncontros(turma.horario).split(' · ').map((encontro) => `<span>${escapar(encontro)}</span>`).join('')}${periodo}`)
-    + celula('docentes', turma.professores.length ? turma.professores.map((nome) => `<span>${escapar(nome)}</span>`).join('') : '<span class="ausente">Docente não informado no Júpiter</span>');
-  return linhas.map(({ classe, html }, indice) => `<tr role="row" class="${classe}${indice ? '' : ' primeira'}${indice === linhas.length - 1 ? ' ultima' : ''}">${indice ? '' : dados}${html}</tr>`).join('');
+  const periodo = turma.inicio || turma.fim ? ` · <span class="periodo-turma">${dataBr(turma.inicio)} a ${dataBr(turma.fim)}</span>` : '';
+  return `<section class="turma">
+    <h4>Turma ${escapar(turma.codigo)}${tipo && ` <span>· ${escapar(tipo)}</span>`}</h4>
+    <p>${escapar(formatarEncontros(turma.horario))}${periodo}</p>
+    <p><span>Prof.:</span> ${turma.professores.length ? escapar(turma.professores.join(', ')) : '<span>não informado no Júpiter</span>'}</p>
+    <table class="vagas">
+      <thead><tr><th scope="col">Tipo de vaga e curso</th><th scope="col">Vagas</th><th scope="col"><abbr title="Inscritos">Inscr.</abbr></th><th scope="col"><abbr title="Pendentes">Pend.</abbr></th><th scope="col"><abbr title="Matriculados">Matric.</abbr></th><th scope="col">Livres</th></tr></thead>
+      <tbody>${turma.vagas.map(htmlVaga).join('')}</tbody>
+    </table>
+  </section>`;
 }
 
-function linhasDaVaga(vaga) {
+function htmlVaga(vaga) {
   const contagem = contagemDaVaga(vaga);
   const lotada = contagem.total > 0 && contagem.disponiveis === 0;
-  const valor = (quantidade) => `<td role="cell"${quantidade ? '' : ' class="zero"'}>${numero(quantidade)}</td>`;
-  const linha = (classe, rotulo, dica, valores, livres = '<td role="cell"></td>') => ({
-    classe,
-    html: `<th scope="row" role="rowheader"${dica ? ` title="${escapar(dica)}"` : ''}>${escapar(rotulo)}</th>${valores.map(valor).join('')}${livres}`
-  });
+  const valor = (quantidade) => `<td${quantidade ? '' : ' class="zero"'}>${numero(quantidade)}</td>`;
+  // "(EC-DCN)" não quebra no hífen.
+  const nome = (texto) => escapar(texto).replace(/\([^()]*\)/g, '<span>$&</span>');
+  const linha = (classe, rotulo, dica, valores, livres = '<td></td>') => `<tr class="${classe}"><th scope="row"${dica ? ` title="${escapar(dica)}"` : ''}>${nome(rotulo)}</th>${valores.map(valor).join('')}${livres}</tr>`;
 
-  const linhas = [linha('vaga', vaga.categoria, '', [contagem.total, inscritosDoJupiter(vaga), contagem.pendentes, contagem.matriculados],
-    `<td role="cell" class="livres ${contagem.total ? situacaoDaVaga(vaga) : 'zero'}">${lotada ? 'lotada' : numero(contagem.disponiveis)}</td>`)];
-  for (const curso of vaga.cursos || []) {
-    linhas.push(linha('curso', nomeCursoCurto(curso.nome), curso.nome, [curso.vagas, inscritosDoJupiter(curso), curso.pendentes, curso.matriculados]));
-  }
+  const cursos = (vaga.cursos || []).map((curso) => linha('curso', nomeCursoCurto(curso.nome), curso.nome, [curso.vagas, inscritosDoJupiter(curso), curso.pendentes, curso.matriculados]));
   const resto = vagasSemCurso(vaga);
   if (resto) {
-    linhas.push(linha('curso sem-curso', 'Sem curso vinculado', 'Vagas deste tipo que o Júpiter não vincula a nenhum curso', [resto.vagas, resto.inscritos, resto.pendentes, resto.matriculados]));
+    cursos.push(linha('curso sem-curso', 'Sem curso vinculado', 'Vagas deste tipo que o Júpiter não vincula a nenhum curso', [resto.vagas, resto.inscritos, resto.pendentes, resto.matriculados]));
   }
-  return linhas;
+  return linha('tipo', vaga.categoria, '', [contagem.total, inscritosDoJupiter(vaga), contagem.pendentes, contagem.matriculados],
+    `<td class="${contagem.total ? situacaoDaVaga(vaga) : 'zero'}">${lotada ? 'lotada' : numero(contagem.disponiveis)}</td>`) + cursos.join('');
 }
 
 /* ---------- Histórico ---------- */
@@ -542,7 +539,7 @@ function desenharDesativadas() {
     desenhar(elemento('desativadasCorpo'), `<p class="vazio">${texto}</p>`);
     return;
   }
-  desenhar(elemento('desativadasCorpo'), `<table class="desativadas"><thead><tr><th scope="col">Disciplina</th><th scope="col">Ativação</th><th scope="col">Desativação</th><th scope="col">Última oferta registrada</th></tr></thead><tbody>${lista.map((item) => {
+  desenhar(elemento('desativadasCorpo'), `<table class="painel desativadas"><thead><tr><th scope="col">Disciplina</th><th scope="col">Ativação</th><th scope="col">Desativação</th><th scope="col">Última oferta registrada</th></tr></thead><tbody>${lista.map((item) => {
     const { ultimaOferta: oferta, substituidaPor: nova } = item;
     const pessoas = oferta ? `${oferta.semestre ? `${rotuloCurtoSemestre(oferta.semestre)}: ` : ''}${contar(oferta.pessoas, 'pessoa', 'pessoas')} (${contar(oferta.inscritos, 'inscrito', 'inscritos')}, ${contar(oferta.pendentes, 'pendente', 'pendentes')}, ${contar(oferta.matriculados, 'matriculado', 'matriculados')})` : 'Sem registro no monitor';
     return `<tr><th scope="row"><a href="https://uspdigital.usp.br/jupiterweb/jupDisciplina?sgldis=${encodeURIComponent(item.codigo)}" target="_blank" rel="noopener">${escapar(item.codigo)}</a> ${escapar(nomeSemCodigo(item.nome, item.codigo))}${nova ? `<small>Substituída por ${escapar(nova.codigo ? rotuloDisciplina(nova.codigo, nova.nome) : nova.nome)}</small>` : ''}</th><td data-rotulo="Ativação">${dataBr(item.ativacao)}</td><td data-rotulo="Desativação">${dataBr(item.desativacao)}</td><td data-rotulo="Última oferta">${escapar(pessoas)}</td></tr>`;
@@ -592,11 +589,11 @@ function aoEscolher(seletor, acao) {
   }
 }
 
-aoEscolher('.filtro', ({ filtro }) => { estado.filtro = filtro; desenharRegistro(); });
+aoEscolher('.filtro', ({ filtro }) => { estado.filtro = filtro; desenharCartoes(); });
 aoEscolher('.periodo', ({ dias }) => { historico.dias = dias; if (historico.catalogo) carregarSerie(); else abrirHistorico(); });
 aoEscolher('.serie', ({ serie }) => { historico.serie = serie; if (historico.dados) desenharGrafico(); });
 
-elemento('busca').addEventListener('input', (evento) => { estado.busca = evento.target.value; desenharRegistro(); });
+elemento('busca').addEventListener('input', (evento) => { estado.busca = evento.target.value; desenharCartoes(); });
 elemento('semestres').addEventListener('click', (evento) => {
   const botao = evento.target.closest('button');
   if (botao) escolherSemestre(botao.dataset.semestre);
