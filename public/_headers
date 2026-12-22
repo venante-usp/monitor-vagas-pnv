@@ -1,0 +1,9 @@
+# Cabeçalhos dos arquivos estáticos (as respostas de /api saem do src/worker.js).
+#
+# A página monta HTML com textos lidos do Júpiter, todos escapados. Esta política
+# é a segunda barreira: se algum texto escapar no futuro, o navegador recusa
+# qualquer script ou estilo que não venha de um arquivo deste site. Por isso o
+# index.html não pode ter <script> nem style="" embutidos (npm test confere).
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'
+  X-Content-Type-Options: nosniff
