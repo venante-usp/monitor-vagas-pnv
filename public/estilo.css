@@ -2,18 +2,20 @@
    aparece uma vez, com a tabela de vagas nas colunas do Júpiter. */
 
 :root {
-  --tinta: #1b2632;
-  --tinta-fraca: #56616f;
-  --linha: #e3e7ec;
-  --linha-forte: #8793a3;
-  --borda: #cfd6df; /* contorno dos cartões e painéis */
-  --fundo: #f2f4f7;
-  --marca: #17305c;
-  --marca-fraca: #d3dcec;
-  --acao: #1d4f9c;
+  --tinta: #14213a;
+  --tinta-media: #3d4c64;
+  --tinta-fraca: #5c6a81;
+  --linha: #e6ebf3;
+  --linha-forte: #8492a8;
+  --borda: #dde5f0; /* contorno dos cartões e painéis */
+  --fundo: #f3f6fb;
+  --marca: #132c63;
+  --marca-fraca: #d3dcf0;
+  --acao: #3d67d5;
   --sobra: #157a4b;
   --poucas: #8a4b00;
-  --lotada: #b3261e;
+  --lotada: #b3361e;
+  --sombra: 0 6px 17px rgb(20 38 77 / .05);
 
   --inscritos: #3d67d5;
   --pendentes: #c57b13;
@@ -43,7 +45,7 @@ small { display: block; font-size: 13px; color: var(--tinta-fraca); }
 h2:focus { outline: none; } /* recebe o foco só ao trocar de aba */
 
 .largura { max-width: 1368px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
-.painel { border: 1px solid var(--borda); border-radius: 4px; background: #fff; }
+.painel { border: 1px solid var(--borda); border-radius: 16px; background: #fff; box-shadow: var(--sombra); }
 
 /* ---------- Topo ---------- */
 
@@ -61,7 +63,7 @@ h2:focus { outline: none; } /* recebe o foco só ao trocar de aba */
 /* ---------- Título, avisos e controles ---------- */
 
 main { padding-top: 24px; }
-.aviso { margin-bottom: 20px; padding: 10px 14px; border: 1px solid #e3c088; border-radius: 4px; background: #fdf6e8; }
+.aviso { margin-bottom: 20px; padding: 10px 14px; border: 1px solid #ecd1a0; border-radius: 12px; background: #fff8ec; }
 
 .titulo { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; }
 .titulo > :first-child { flex: 1 1 420px; }
@@ -72,7 +74,7 @@ main { padding-top: 24px; }
 .semestre { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 20px; }
 
 .ferramentas { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 20px 0 16px; }
-.grupo { display: inline-flex; flex-wrap: wrap; gap: 1px; border: 1px solid var(--linha-forte); border-radius: 4px; background: var(--linha-forte); overflow: hidden; }
+.grupo { display: inline-flex; flex-wrap: wrap; gap: 1px; border: 1px solid var(--linha-forte); border-radius: 10px; background: var(--linha-forte); overflow: hidden; }
 .grupo:empty { display: none; }
 .grupo button { flex: 1 0 auto; min-height: 32px; padding: 0 12px; border: 0; background: #fff; white-space: nowrap; cursor: pointer; }
 .grupo button:hover { background: var(--fundo); }
@@ -81,7 +83,7 @@ main { padding-top: 24px; }
 .grupo button[aria-pressed="true"]:focus-visible { outline-color: #fff; }
 .filtro span { margin-left: 3px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--tinta-fraca); }
 .filtro[aria-pressed="true"] span { color: var(--marca-fraca); }
-input, select { min-height: 34px; padding: 0 10px; border: 1px solid var(--linha-forte); border-radius: 4px; background: #fff; }
+input, select { min-height: 34px; padding: 0 10px; border: 1px solid var(--linha-forte); border-radius: 10px; background: #fff; }
 select { max-width: 100%; }
 #busca { width: 250px; }
 #contagem { margin-left: auto; color: var(--tinta-fraca); }
@@ -91,46 +93,44 @@ select { max-width: 100%; }
 
 /* ---------- Cartões ---------- */
 
-.cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; }
-/* subgrid: na mesma fileira, os cabeçalhos têm a mesma altura e as turmas
-   começam alinhadas, mesmo quando um nome ocupa mais linhas. O contorno fica no
-   cabeçalho e no corpo: assim o cartão termina onde o conteúdo dele termina.
-   align-content é para navegador sem subgrid (Chrome 109, o último do Windows 7):
-   sem ele, o cabeçalho dos cartões curtos estica até o fim da fileira. */
-.cartao { display: grid; grid-row: span 2; grid-template-rows: subgrid; align-content: start; row-gap: 0; }
-.cartao > * { border: 1px solid var(--borda); background: #fff; }
-.cartao > header { display: grid; grid-template: auto 1fr / minmax(0, 1fr) auto; align-items: baseline; gap: 0 16px; padding: 10px 16px 12px; border-radius: 4px 4px 0 0; }
-.cartao > div { align-self: start; border-top: 0; border-radius: 0 0 4px 4px; }
-.cartao h3 { grid-row: span 2; font-size: 15px; font-weight: 400; overflow-wrap: anywhere; }
-.cartao h3 b { display: block; font-size: 17px; line-height: 26px; color: var(--marca); }
-.cartao .pessoas { color: var(--tinta-fraca); text-align: right; line-height: 26px; }
-.cartao .pessoas b { font-size: 18px; color: var(--tinta); }
-.cartao header a { text-align: right; }
-.retirada { grid-column: 1 / -1; margin-top: 4px; font-size: 13px; color: var(--poucas); }
+.cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); align-items: start; gap: 16px; }
+.cartao { overflow: hidden; border: 1px solid var(--borda); border-radius: 16px; background: #fff; box-shadow: var(--sombra); }
+.cartao header { display: grid; grid-template: auto 1fr / minmax(0, 1fr) auto; align-items: baseline; gap: 0 14px; padding: 14px 14px 13px 10px; border-left: 5px solid var(--acao); border-bottom: 1px solid var(--borda); }
+.cartao h3 { grid-row: span 2; font-size: 14px; font-weight: 650; line-height: 22px; overflow-wrap: anywhere; }
+.cartao h3 b { font-size: 17px; font-weight: 800; letter-spacing: -.01em; }
+.cartao .pessoas { font-size: 12px; line-height: 24px; color: var(--tinta-fraca); text-align: right; }
+.cartao .pessoas b { margin-right: 2px; font-size: 23px; font-weight: 700; letter-spacing: -.03em; color: var(--tinta); }
+.cartao header a { font-size: 12px; font-weight: 600; text-align: right; text-decoration: none; }
+.cartao header a:hover { text-decoration: underline; }
+.retirada { grid-column: 1 / -1; margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--poucas); }
 
-.turma { margin: 0 16px; padding: 12px 0; }
-.turma + .turma { border-top: 1px solid var(--borda); }
-.turma h4 { font-size: 14px; }
-.turma span { font-weight: 400; color: var(--tinta-fraca); }
-.periodo-turma, .vagas th span { white-space: nowrap; }
+.turma { margin: 0 14px; padding: 12px 0 14px; font-size: 12.5px; color: var(--tinta-media); }
+.turma + .turma { border-top: 1px solid var(--linha); }
+.turma h4 { font-size: 13px; font-weight: 700; color: var(--tinta); }
+.turma p { margin-top: 2px; }
+.professores { font-size: 12px; font-weight: 600; }
 
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
 th { font-weight: 400; text-align: left; }
 thead th { font-size: 12px; color: var(--tinta-fraca); vertical-align: bottom; }
-.zero { color: #697585; }
+.zero { color: #66748b; }
 
 /* larguras fixas: os números ficam na mesma coluna em todas as turmas */
-.vagas { margin-top: 8px; table-layout: fixed; font-size: 13px; }
-.vagas :is(th, td) { padding: 4px 0; vertical-align: top; }
-.vagas th:first-child { padding-right: 4px; }
+.vagas { margin-top: 9px; overflow: hidden; table-layout: fixed; border: 1px solid var(--linha); border-radius: 10px; color: var(--tinta); }
+.vagas :is(th, td) { padding: 5px 3px; border-top: 1px solid var(--linha); }
+.vagas th:first-child { padding-left: 8px; }
+.vagas :is(th, td):last-child { padding-right: 8px; }
 .vagas :is(td, thead th:not(:first-child)) { text-align: right; white-space: nowrap; }
-.vagas thead th:not(:first-child) { width: 36px; }
-.vagas thead th:nth-child(n+5) { width: 44px; }
-.vagas thead th { border-bottom: 1px solid var(--linha-forte); }
-.vagas .tipo ~ .tipo > * { border-top: 1px solid var(--linha); }
-.vagas .tipo > :is(th, td:last-child) { font-weight: 600; }
-.vagas .curso > * { padding-top: 0; color: var(--tinta-fraca); }
-.vagas .curso > th { padding-left: 10px; }
+.vagas th span { white-space: nowrap; }
+.vagas thead th { border-top: 0; background: #f6f8fc; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; }
+.vagas thead th:not(:first-child) { width: 38px; }
+.vagas thead th:nth-child(5) { width: 44px; }
+.vagas thead th:last-child { width: 48px; }
+.vagas tbody th { overflow-wrap: anywhere; }
+.vagas .tipo > th { font-weight: 700; }
+.vagas .tipo > td:last-child { font-weight: 800; }
+.vagas .curso { color: #52627a; }
+.vagas .curso > th { padding-left: 14px; font-size: 12px; }
 .vagas .sem-curso > th { font-style: italic; }
 .vagas .disponiveis { color: var(--sobra); }
 .vagas .poucos { color: var(--poucas); }
@@ -179,7 +179,7 @@ rect.sem-leitura { fill: url(#hachura); }
 #hachura line { stroke: var(--hachura); }
 .cursor { stroke: var(--tinta-fraca); }
 .dia-marcado { stroke: var(--marca); stroke-dasharray: 3 3; }
-.dica { position: absolute; top: 10px; padding: 8px 10px; border: 1px solid var(--linha-forte); border-radius: 4px; background: #fff; white-space: nowrap; pointer-events: none; }
+.dica { position: absolute; top: 10px; padding: 8px 10px; border: 1px solid var(--linha-forte); border-radius: 10px; background: #fff; white-space: nowrap; pointer-events: none; }
 .dica b { margin-left: auto; padding-left: 12px; }
 
 .dia-escolha { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
@@ -222,17 +222,16 @@ footer { padding-top: 24px; padding-bottom: 32px; font-size: 13px; color: var(--
   .grupo .serie { flex-basis: 30%; }
   .disciplina-escolhida { flex: 1 1 100%; }
   #busca { flex: 1 1 180px; }
-  .cartao header, #historicoCorpo .painel { padding-left: 12px; padding-right: 12px; }
-  .turma { margin: 0 12px; }
+  #historicoCorpo .painel { padding-left: 12px; padding-right: 12px; }
 }
 
 @media (max-width: 379px) {
   .largura { padding-left: 12px; padding-right: 12px; }
-  .vagas { font-size: 12px; }
-  .vagas thead th { font-size: 11px; }
-  .vagas thead th:not(:first-child) { width: 33px; }
-  .vagas thead th:nth-child(5) { width: 40px; }
-  .vagas thead th:last-child { width: 43px; }
+  .turma { margin: 0 10px; }
+  .vagas thead th { letter-spacing: 0; }
+  .vagas thead th:not(:first-child) { width: 36px; }
+  .vagas thead th:nth-child(5) { width: 41px; }
+  .vagas thead th:last-child { width: 47px; }
   .dia :is(th, td) { padding-left: 6px; font-size: 13px; }
 }
 
