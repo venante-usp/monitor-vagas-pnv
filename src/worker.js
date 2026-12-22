@@ -27,7 +27,8 @@ const SUBSTITUICOES_MANUAIS = Object.freeze({
 // nova versão refaz a varredura completa, para que dados gravados pela leitura
 // antiga não fiquem no site até a meia-noite (também sem a chamada pós-deploy).
 // 2: cursos a que cada tipo de vaga está reservado ("EP - para toda a Unidade").
-const VERSAO_LEITURA = 2;
+// 3: turmas com zero vagas e tipo da turma prática sem o código da teórica.
+const VERSAO_LEITURA = 3;
 
 const KEY_DADOS = 'monitor:latest';
 const KEY_ESTADO = 'monitor:state';
@@ -68,6 +69,20 @@ const TIMEOUT_MS = 25_000;
 const MAX_TENTATIVAS_POR_DISCIPLINA = 3;
 const ESPERAS_ENTRE_TENTATIVAS_MS = [7_000, 20_000];
 const PAUSA_PADRAO_429_MS = 30_000;
+// Se o Júpiter pedir uma pausa maior que esta (Retry-After), a sigla fica para
+// o ciclo seguinte. Dormir horas dentro do ciclo fazia a Cloudflare encerrar a
+// execução antes de gravar qualquer resultado.
+const ESPERA_MAXIMA_NO_CICLO_MS = 60_000;
+
+// Nas rotas públicas, cada chave do KV é lida no máximo uma vez a cada 30 s por
+// instância do Worker. Sem isto, um único script pedindo a API uma vez por
+// segundo esgotava a cota diária de leituras do plano gratuito (100 mil) e
+// derrubava o site e o cron até a cota renovar, às 21h.
+const VALIDADE_LEITURA_PUBLICA_MS = 30_000;
+
+// Cem anos: além de qualquer histórico e dentro das datas que o JavaScript
+// representa. Sem o teto, "?dias=999999999999" derrubava a rota.
+const MAXIMO_DIAS_HISTORICO = 36_500;
 
 const CABECALHOS_JUPITER = {
   accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -88,14 +103,15 @@ export default {
       // Esta rota é somente de leitura. Ela nunca inicia consultas ao Júpiter,
       // nem altera o KV. Todas as atualizações acontecem exclusivamente pelo
       // Cron Trigger do Worker, no relógio do servidor.
-      const [dados, estado] = await Promise.all([lerDados(env), lerEstado(env)]);
-      return respostaJson(await montarResposta(dados, estado, env, url.searchParams.get('semestre')));
+      const leitura = leituraPublica(env);
+      const [dados, estado] = await Promise.all([lerDados(leitura), lerEstado(leitura)]);
+      return respostaJson(await montarResposta(dados, estado, leitura, url.searchParams.get('semestre')));
     }
 
     if (url.pathname === '/api/historico') {
       // Histórico também é somente leitura. Os snapshots são gravados no fim
       // de cada varredura diária completa, nunca por interação do visitante.
-      return respostaJson(await responderHistorico(url, env));
+      return respostaJson(await responderHistorico(url, leituraPublica(env)));
     }
 
     if (url.pathname === '/api/health') {
@@ -109,6 +125,23 @@ export default {
     ctx.waitUntil(executarCiclo(env, controller.scheduledTime || Date.now()));
   }
 };
+
+// O KV como as rotas públicas o veem: só leitura, com a memória descrita em
+// VALIDADE_LEITURA_PUBLICA_MS. O cron lê e grava direto em env.PNV_MONITOR.
+const leiturasRecentes = new Map();
+function leituraPublica(env) {
+  return {
+    PNV_MONITOR: {
+      async get(chave) {
+        const recente = leiturasRecentes.get(chave);
+        if (recente && Math.abs(Date.now() - recente.em) < VALIDADE_LEITURA_PUBLICA_MS) return recente.valor;
+        const valor = await env.PNV_MONITOR.get(chave);
+        leiturasRecentes.set(chave, { em: Date.now(), valor });
+        return valor;
+      }
+    }
+  };
+}
 
 async function executarCiclo(env, instante) {
   const [dados, estado] = await Promise.all([lerDados(env), lerEstado(env)]);
@@ -165,12 +198,12 @@ async function iniciarScanCompleto(env, dados, estado, hojeBrt, agora, { process
 }
 
 async function prepararScanCompleto(env, dados, estado, catalogoAtivo, hojeBrt, agora) {
-  const codigos = catalogoAtivo.map((disciplina) => disciplina.codigo);
-  const conjuntoAtual = new Set(codigos);
+  // Quem saiu da lista oficial, ou foi desativada, com turma no ar continua
+  // sendo lida até o Júpiter retirar a turma. Parar antes deixava a disciplina
+  // no semestre como "ao vivo", com números parados.
+  const codigos = [...new Set([...catalogoAtivo, ...(dados.disciplinas || [])].map((disciplina) => disciplina.codigo))];
   estado.inicializacaoSolicitadaEm = null;
 
-  // Uma disciplina que saiu da lista oficial deixa de fazer parte do monitor.
-  dados.disciplinas = (dados.disciplinas || []).filter((d) => conjuntoAtual.has(d.codigo));
   dados.ultimaListaPNV = agora;
   dados.ultimoErro = null;
 
@@ -185,6 +218,9 @@ async function prepararScanCompleto(env, dados, estado, catalogoAtivo, hojeBrt, 
     falhas: 0,
     fila: codigos.map((codigo) => ({ codigo, tentativa: 0 })),
     codigos: [...codigos],
+    // A página da turma só traz o nome de quem tem turma. Com os nomes da lista
+    // oficial, o Histórico não mostra só a sigla das demais.
+    nomes: Object.fromEntries(catalogoAtivo.filter((d) => d.nome !== d.codigo).map((d) => [d.codigo, d.nome])),
     confirmadas: {},
     iniciadoEm: agora,
     concluidoEm: null
@@ -253,9 +289,9 @@ async function processarLoteCompleto(env, dados, estado, agora) {
     aplicarResultadoNoScan(dados, full, tarefa, resultado, agora);
   }
 
-  dados.ultimaAtualizacao = agora;
+  if (algumaLeituraConfirmada(resultados)) dados.ultimaAtualizacao = agora;
   dados.ultimoErro = full.falhas
-    ? { em: agora, mensagem: `${full.falhas} consulta(s) aguardando nova tentativa na sincronização diária.` }
+    ? { em: agora, mensagem: `Falhas na leitura da lista completa do Júpiter: ${full.falhas}. O que não foi lido continua com os dados anteriores.` }
     : null;
   ordenarDisciplinas(dados.disciplinas);
 
@@ -300,6 +336,13 @@ function aplicarResultadoNoScan(dados, full, tarefa, resultado, agora = Date.now
   full.concluidas += 1;
 }
 
+// Um ciclo em que todas as consultas falharam não atualizou nada. Com o Júpiter
+// fora do ar, o site dizia "última atualização" de agora para números de horas
+// antes; a hora mostrada tem de ser a da última leitura de verdade.
+function algumaLeituraConfirmada(resultados) {
+  return resultados.some((resultado) => resultado.tipo === 'ofertada' || resultado.tipo === 'sem_oferta');
+}
+
 async function executarAtualizacaoCurta(env, dados, estado, agora) {
   const aoVivo = (dados.disciplinas || []).map((disciplina) => disciplina.codigo);
   // Também procura turmas novas nas siglas da lista oficial sem turma viva.
@@ -336,9 +379,18 @@ async function executarAtualizacaoCurta(env, dados, estado, agora) {
   if (loteAoVivo.length) estado.ultimaAoVivo = loteAoVivo.at(-1);
   if (loteProcura.length) estado.ultimaProcurada = loteProcura.at(-1);
   delete estado.cursorCurto; // posição usada pela versão anterior
-  dados.ultimaAtualizacaoCurta = agora;
-  dados.ultimaAtualizacao = agora;
-  dados.ultimoErro = falhas ? { em: agora, mensagem: `${falhas} disciplina(s) mantiveram os dados anteriores nesta atualização curta.` } : null;
+  if (algumaLeituraConfirmada(resultados)) {
+    dados.ultimaAtualizacaoCurta = agora;
+    dados.ultimaAtualizacao = agora;
+  }
+  dados.ultimoErro = falhas
+    ? {
+        em: agora,
+        mensagem: falhas === resultados.length
+          ? 'O Júpiter não respondeu à última consulta.'
+          : `Falhas na última consulta ao Júpiter: ${falhas} de ${resultados.length} disciplinas. O que não foi lido continua com os dados anteriores.`
+      }
+    : null;
   ordenarDisciplinas(dados.disciplinas);
   await Promise.all([salvarDados(env, dados), salvarEstado(env, estado)]);
 }
@@ -376,7 +428,9 @@ function extrairCatalogoPNVDaLista(html) {
   const linhas = extrairLinhasDeTabelaHtml(html);
 
   for (const celulas of linhas) {
-    const campos = (celulas || []).map(normalizarTexto).filter(Boolean);
+    // O nome vem dentro de um link, e a leitura das células troca </a> por um
+    // separador (feito para os docentes) que ficava no fim do nome.
+    const campos = (celulas || []).map((celula) => normalizarTexto(String(celula).replace(/\u241D/g, ' '))).filter(Boolean);
     const textoLinha = normalizarTexto(campos.join(' '));
     const codigoEncontrado = textoLinha.match(/\b(PNV\s*\d{4})\b/i);
     if (!codigoEncontrado) continue;
@@ -396,12 +450,14 @@ function extrairCatalogoPNVDaLista(html) {
     }
 
     if (!nome || /^PNV\d{4}$/i.test(nome)) nome = codigo;
-    resultado.set(codigo, {
-      codigo,
-      nome,
-      ativacao: datas[0] || null,
-      desativacao: datas[1] || null
-    });
+    const [ativacao, desativacao] = [datas[0] || null, datas[1] || null];
+
+    // Uma disciplina reformulada vem em duas linhas, uma por versão: a PNV1221
+    // tinha a versão 1 até 31/12/2026 e a versão 2 a partir de 01/01/2027. Vale a
+    // que continua ativa. Pela última linha, ela seria dada como desativada.
+    const outraVersao = resultado.get(codigo);
+    if (outraVersao && (outraVersao.desativacao || '9999') > (desativacao || '9999')) continue;
+    resultado.set(codigo, { codigo, nome, ativacao, desativacao });
   }
 
   // Fallback para alterações no HTML da listagem: continua monitorando os
@@ -418,7 +474,12 @@ function extrairCatalogoPNVDaLista(html) {
 
 function normalizarDataJupiter(valor) {
   const match = String(valor || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  return match ? `${match[3]}-${match[2]}-${match[1]}` : null;
+  if (!match) return null;
+  const data = `${match[3]}-${match[2]}-${match[1]}`;
+  // Data impossível (31/13/2027, 00/00/0000) ou "sem fim" (31/12/9999) conta como
+  // não informada. Gravada no KV, ela derrubava a API e a varredura diária, e
+  // o site não voltava nem depois de o Júpiter corrigir a data.
+  return match[3] < '2100' && !Number.isNaN(Date.parse(`${data}T00:00:00Z`)) ? data : null;
 }
 
 function disciplinaEstaDesativada(disciplina, hojeBrt) {
@@ -439,9 +500,12 @@ function sincronizarCompartimentoDesativadas(dados, catalogo, hojeBrt, agora) {
       continue;
     }
 
-    const ofertaAtual = (dados.disciplinas || []).find((disciplina) => disciplina.codigo === item.codigo);
+    // O retrato do semestre mais novo em que ela teve turma, ainda no Júpiter ou não.
+    const [semestre, retrato] = Object.entries(dados.semestres || {})
+      .sort(([a], [b]) => compararSemestres(b, a))
+      .map(([id, compartimento]) => [id, compartimento.disciplinas?.[item.codigo]])
+      .find(([, disciplina]) => disciplina) || [];
     const anterior = porCodigo.get(item.codigo) || {};
-    const pessoas = ofertaAtual ? resumirPessoas(ofertaAtual) : (anterior.ultimaOferta?.pessoas || null);
     const substituidaPor = SUBSTITUICOES_MANUAIS[item.codigo] || anterior.substituidaPor || null;
 
     porCodigo.set(item.codigo, {
@@ -451,21 +515,10 @@ function sincronizarCompartimentoDesativadas(dados, catalogo, hojeBrt, agora) {
       desativacao: item.desativacao,
       detectadaEm: anterior.detectadaEm || agora,
       atualizadaEm: agora,
-      ultimaOfertaEm: ofertaAtual?.atualizadaEm || anterior.ultimaOfertaEm || null,
-      ultimaOferta: ofertaAtual
-        ? {
-            pessoas,
-            inscritos: pessoas.inscritos,
-            pendentes: pessoas.pendentes,
-            matriculados: pessoas.matriculados
-          }
-        : (anterior.ultimaOferta || null),
+      ultimaOfertaEm: retrato?.atualizadaEm || anterior.ultimaOfertaEm || null,
+      ultimaOferta: retrato ? { semestre, ...resumirPessoas(retrato) } : (anterior.ultimaOferta || null),
       substituidaPor
     });
-
-    // Não é apenas “sem turma”: como existe desativação administrativa, a
-    // disciplina não deve voltar ao monitor de vagas.
-    removerDisciplina(dados.disciplinas || [], item.codigo);
   }
 
   // Uma entrada só sai do compartimento se o próprio catálogo a trouxer de
@@ -494,7 +547,9 @@ async function buscarDisciplina(codigo) {
 
   for (let tentativa = 0; tentativa < MAX_TENTATIVAS_POR_DISCIPLINA; tentativa += 1) {
     if (tentativa > 0) {
-      await dormir(esperaAntesDaTentativa(ultimoResultado, tentativa));
+      const espera = esperaAntesDaTentativa(ultimoResultado, tentativa);
+      if (espera > ESPERA_MAXIMA_NO_CICLO_MS) break;
+      await dormir(espera);
     }
 
     const resultado = await buscarDisciplinaUmaVez(codigo);
@@ -795,7 +850,13 @@ function extrairTurmas(texto, textoEstruturado = '', html = '') {
 
 function extrairTipoTurma(texto) {
   const encontrado = texto.match(/Tipo\s+da\s+Turma\s*:\s*(.*?)(?=\s+(?:Observa|Hor[aá]rio|Vagas)\b|$)/i);
-  return normalizarTexto(encontrado?.[1] || '');
+  return limparTipoTurma(encontrado?.[1]);
+}
+
+// Nas turmas práticas, o Júpiter põe "Código da Turma Teórica: 2026250" logo
+// depois do tipo. O código já é lido à parte (turmaTeoricaVinculada).
+function limparTipoTurma(tipo) {
+  return normalizarTexto(String(tipo || '').replace(/C(?:[oó]| )digo\s+da\s+Turma.*$/i, ' '));
 }
 
 function extrairTurmaTeoricaVinculada(texto) {
@@ -1302,7 +1363,7 @@ function extrairCategorias(texto) {
   const categorias = [];
 const regex = /\b(Obrigat(?:ória| ria)|Optativa\s+Eletiva|Optativa\s+Livre|Alunos\s+Especiais|Extracurricular|Qualquer\s+Unidade(?:\s+da\s+USP)?)\s+(\d+|-)\s+(\d+|-)\s+(-|\d+)\s+(\d+|-)/gi;  for (const encontrado of texto.matchAll(regex)) {
   const vagas = Number(encontrado[2]);
-  if (!Number.isFinite(vagas) || vagas <= 0) continue;
+  if (!Number.isFinite(vagas)) continue;
 
   // O Júpiter informa "Inscritos" como o total geral (pendentes + matriculados
   // + aguardando). Somar os três como se fossem disjuntos duplicava a ocupação
@@ -1323,7 +1384,10 @@ const regex = /\b(Obrigat(?:ória| ria)|Optativa\s+Eletiva|Optativa\s+Livre|Alun
     matriculados
   });
   }
-  return categorias;
+  // Tipo com zero vagas e ninguém inscrito não interessa, a não ser que a turma só
+  // tenha tipos assim: descartar todos fazia a turma sumir do site.
+  const comMovimento = categorias.filter((categoria) => categoria.vagas > 0 || categoria.inscritosTotal > 0);
+  return comMovimento.length ? comMovimento : categorias;
 }
 
 function substituirDisciplina(disciplinas, nova) {
@@ -1419,8 +1483,10 @@ function normalizarTurmaParaResposta(turma) {
   const horario = limparHorario(turma?.horario);
   return {
     ...turma,
-    // Corrige na leitura registros gravados com rótulos no lugar de docentes
-    // e com o marcador "(R)" no horário, inclusive semestres congelados.
+    // Corrige na leitura registros gravados com rótulos no lugar de docentes,
+    // com o marcador "(R)" no horário e com o código da teórica dentro do tipo
+    // da turma, inclusive semestres congelados.
+    tipoTurma: limparTipoTurma(turma?.tipoTurma),
     horario,
     dia: extrairDias(horario),
     professores: normalizarProfessores(turma?.professores || []),
@@ -1843,11 +1909,12 @@ async function registrarSnapshotDiario(env, dados, full, agora) {
     if (!situacao) continue;
 
     const disciplina = disciplinasPorCodigo.get(codigo);
-    const cursoMes = historicoMes.cursos[codigo] ||= { nome: disciplina?.nome || codigo, segmentos: [] };
-    if (disciplina?.nome) cursoMes.nome = disciplina.nome;
+    const nome = disciplina?.nome || full.nomes?.[codigo];
+    const cursoMes = historicoMes.cursos[codigo] ||= { nome: nome || codigo, segmentos: [] };
+    if (nome) cursoMes.nome = nome;
 
-    const cursoIndice = indice.cursos[codigo] ||= { nome: disciplina?.nome || codigo, meses: [] };
-    if (disciplina?.nome) cursoIndice.nome = disciplina.nome;
+    const cursoIndice = indice.cursos[codigo] ||= { nome: nome || codigo, meses: [] };
+    if (nome) cursoIndice.nome = nome;
     if (!cursoIndice.meses.includes(mes)) cursoIndice.meses.push(mes);
     cursoIndice.meses.sort();
 
@@ -2102,8 +2169,12 @@ function ultimaDataDoMes(historicoMes) {
   }
   return maior;
 }
+// Só falta de espaço autoriza apagar meses antigos. A cota diária do KV também
+// fala em limite ("KV put() limit exceeded for the day"), mas se renova sozinha:
+// confundir as duas apagava o histórico, sem volta.
 function erroPareceCapacidade(erro) {
   const mensagem = String(erro?.message || erro || '').toLowerCase();
+  if (/\bday\b|daily|too many requests|429/.test(mensagem)) return false;
   return /quota|capacity|storage|limit|exceed|too large/.test(mensagem);
 }
 
@@ -2142,7 +2213,7 @@ async function responderHistorico(url, env) {
   const todoHistorico = diasParametro === 'todo' || diasParametro === 'tudo';
   const diasSolicitados = todoHistorico
     ? null
-    : limitarNumero(diasParametro, 365, 30, Number.MAX_SAFE_INTEGER);
+    : limitarNumero(diasParametro, 365, 30, MAXIMO_DIAS_HISTORICO);
   const fim = indice.ultimaData || dataBrt(Date.now());
   const mesesDoCurso = [...cursoIndice.meses].sort();
   const primeiroMes = mesesDoCurso[0];
@@ -2341,7 +2412,8 @@ function respostaJson(dados, status = 200) {
     status,
     headers: {
       'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store, max-age=0'
+      'cache-control': 'no-store, max-age=0',
+      'x-content-type-options': 'nosniff'
     }
   });
 }

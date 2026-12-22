@@ -9,7 +9,7 @@ Monitor automático de disciplinas PNV: o navegador apenas lê os dados do KV. S
 - Depois de cada deploy: a publicação consulta imediatamente a lista oficial do Júpiter e cria uma nova fila de varredura completa. O primeiro lote é processado pelo próximo cron de 5 minutos.
 - Quando a leitura das páginas do Júpiter muda (constante `VERSAO_LEITURA` em `src/worker.js`), o primeiro cron depois do deploy refaz a varredura completa, mesmo sem a chamada pós-deploy. Aumente esse número sempre que mudar a leitura.
 
-Nenhum visitante consegue disparar atualização.
+Nenhum visitante consegue disparar atualização. A hora mostrada no topo do site é a da última leitura confirmada: um ciclo em que nenhuma consulta ao Júpiter deu certo não conta como atualização.
 
 ## Ciclo semestral automático
 
@@ -29,6 +29,22 @@ Por padrão o site abre no semestre mais novo com turmas vivas (ex.: período de
 A API aceita o mesmo parâmetro: `GET /api/monitor?semestre=AAAA-S` e devolve também `semestres` (abas ativas), `arquivo` e `semestrePadrao`.
 
 Para conferir o ciclo localmente, sem rede: `npm test`.
+
+## Página
+
+Sem bibliotecas nem etapa de build: a Cloudflare publica a pasta `public/` como ela está.
+
+| Arquivo | O que tem |
+|---|---|
+| `index.html` | Estrutura das abas Monitor, Histórico e Desativadas |
+| `estilo.css` | Aparência |
+| `cartoes.js` | Contas e textos, com testes em `test/cartoes.test.mjs` |
+| `pagina.js` | Leitura da API e desenho das telas |
+| `_headers` | Política de segurança (CSP) enviada com cada arquivo |
+
+A CSP só aceita script e estilo vindos desses arquivos. O navegador bloqueia `onclick="…"`, `style="…"` e `<script>` com código dentro do HTML; `npm test` acusa se algum aparecer.
+
+Links diretos: `/#historico/PNV3411` abre o histórico de uma disciplina e `/#desativadas`, a lista de desativadas.
 
 ## Configuração adicional obrigatória para a sincronização pós-deploy
 
