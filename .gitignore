@@ -1,0 +1,7 @@
+# Dependências e estado local do wrangler
+node_modules/
+.wrangler/
+
+# Segredos locais (DEPLOY_SYNC_TOKEN): nunca vão para o GitHub
+.dev.vars*
+.env*
